@@ -9,7 +9,8 @@ import { useNetworkStore } from '../store/networkStore';
 import { DemoLoader } from './DemoLoader';
 import { ExportPanel } from './ExportPanel';
 import { ScadaIndicator } from './ScadaPanel';
-import { buildNodeFeatures, buildLinkFeatures, buildLabelFeatures, buildFlowArrowFeatures, offlineBlankStyle, countPressurePassing, countVelocityPassing } from './mapHelpers';
+import { buildNodeFeatures, buildLinkFeatures, buildLabelFeatures, buildFlowArrowFeatures, countPressurePassing, countVelocityPassing, overlayPaintForTheme } from './mapHelpers';
+import { BasemapController, LABEL_FONT, baseMapStyle, type BasemapTheme } from './basemap';
 import { MapLegend } from './ColorLegend';
 import { ComparisonDashboard } from './ComparisonDashboard';
 import { ShortcutOverlay } from './ShortcutOverlay';
@@ -50,6 +51,7 @@ const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', feature
 export function MapCanvas() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const basemapRef = useRef<BasemapController | null>(null);
   const [mapReady, setMapReady] = useState(false);
 
   // Drag state
@@ -180,10 +182,10 @@ export function MapCanvas() {
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: offlineBlankStyle(),
+      style: baseMapStyle(),
       center: [82.00, 26.85], // India — will fitBounds when network loads
       zoom: 5,
-      attributionControl: false,
+      attributionControl: { compact: true },
       preserveDrawingBuffer: true, // Required for canvas.toDataURL() in DPR export
     });
 
@@ -277,6 +279,7 @@ export function MapCanvas() {
           'text-size': 10,
           'text-offset': [0, -1],
           'text-allow-overlap': false,
+          'text-font': [LABEL_FONT],
         },
         paint: { 'text-color': '#333', 'text-halo-color': '#fff', 'text-halo-width': 2 },
       });
@@ -312,7 +315,7 @@ export function MapCanvas() {
           'text-size': 11,
           'text-offset': [0, -2],
           'text-allow-overlap': false,
-          'text-font': ['Open Sans Semibold'],
+          'text-font': [LABEL_FONT],
         },
         paint: { 'text-color': '#1a1a2e', 'text-halo-color': '#fff', 'text-halo-width': 2 },
       });
@@ -327,6 +330,7 @@ export function MapCanvas() {
           'text-size': 10,
           'text-offset': [0, 2],
           'text-allow-overlap': false,
+          'text-font': [LABEL_FONT],
         },
         paint: {
           'text-color': ['case', ['boolean', ['get', 'passesPressure'], false], '#155724', '#c0392b'],
@@ -371,6 +375,7 @@ export function MapCanvas() {
           'text-rotation-alignment': 'map',
           'text-allow-overlap': true,
           'text-ignore-placement': true,
+          'text-font': [LABEL_FONT],
         },
         paint: {
           'text-color': 'rgba(26, 26, 46, 0.6)',
@@ -379,12 +384,19 @@ export function MapCanvas() {
         },
       });
 
+      basemapRef.current = new BasemapController(map);
       setMapReady(true);
     });
 
     mapRef.current = map;
 
-    return () => { map.remove(); mapRef.current = null; setMapReady(false); };
+    return () => {
+      basemapRef.current?.dispose();
+      basemapRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      setMapReady(false);
+    };
   }, []);
 
   // Telemetry state for monitored node highlighting
@@ -691,6 +703,7 @@ export function MapCanvas() {
           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
           maxzoom: 19,
+          attribution: 'Imagery &copy; Esri',
         });
         map.addLayer({
           id: 'satellite-tiles',
@@ -701,48 +714,28 @@ export function MapCanvas() {
       } else {
         map.setLayoutProperty('satellite-tiles', 'visibility', 'visible');
       }
-      // Hide CartoDB basemap
-      if (map.getLayer('carto-basemap')) {
-        map.setLayoutProperty('carto-basemap', 'visibility', 'none');
-      }
     } else {
-      // Show CartoDB, hide satellite
-      if (map.getLayer('carto-basemap')) {
-        map.setLayoutProperty('carto-basemap', 'visibility', 'visible');
-      }
       if (map.getLayer('satellite-tiles')) {
         map.setLayoutProperty('satellite-tiles', 'visibility', 'none');
       }
     }
+    // Street basemap sits under the opaque imagery; hide it to skip needless tile loads.
+    basemapRef.current?.setHidden(isSatellite);
   }, [isSatellite, mapReady]);
 
-  // --- Dark basemap toggle ---
+  // --- Basemap theme (follows app light/dark theme) ---
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
 
     const applyTheme = (theme: string) => {
-      if (theme === 'dark') {
-        if (!map.getSource('carto-dark')) {
-          map.addSource('carto-dark', {
-            type: 'raster',
-            tiles: ['https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png'],
-            tileSize: 256,
-            maxzoom: 19,
-          });
-          map.addLayer({
-            id: 'carto-dark-basemap',
-            type: 'raster',
-            source: 'carto-dark',
-            paint: { 'raster-opacity': 1 },
-          }, 'outline-fill');
-        } else {
-          map.setLayoutProperty('carto-dark-basemap', 'visibility', 'visible');
+      const basemapTheme: BasemapTheme = theme === 'dark' ? 'dark' : 'light';
+      void basemapRef.current?.setTheme(basemapTheme);
+      for (const [layerId, paint] of Object.entries(overlayPaintForTheme(basemapTheme))) {
+        if (!map.getLayer(layerId)) continue;
+        for (const [prop, value] of Object.entries(paint)) {
+          map.setPaintProperty(layerId, prop, value);
         }
-        if (map.getLayer('carto-basemap')) map.setLayoutProperty('carto-basemap', 'visibility', 'none');
-      } else {
-        if (map.getLayer('carto-dark-basemap')) map.setLayoutProperty('carto-dark-basemap', 'visibility', 'none');
-        if (map.getLayer('carto-basemap') && !isSatellite) map.setLayoutProperty('carto-basemap', 'visibility', 'visible');
       }
     };
 
@@ -754,7 +747,7 @@ export function MapCanvas() {
     const handler = (e: Event) => applyTheme((e as CustomEvent).detail);
     window.addEventListener('soliton-theme-change', handler);
     return () => window.removeEventListener('soliton-theme-change', handler);
-  }, [mapReady, isSatellite]);
+  }, [mapReady]);
 
   // --- Toggle map label layers ---
   useEffect(() => {

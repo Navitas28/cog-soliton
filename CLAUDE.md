@@ -70,6 +70,7 @@ src/
 ├── components/
 │   ├── MapCanvas.tsx        # MapLibre GL map + network rendering + interactions
 │   ├── mapHelpers.ts        # Pure GeoJSON builders (testable, no MapLibre dependency)
+│   ├── basemap.ts           # OpenFreeMap vector basemap: light/dark themes, offline fallback
 │   ├── Toolbar.tsx          # Left tool rail (S/R/J/T/P/U/V tools)
 │   ├── PropertiesPanel.tsx  # Right panel: element property editor + results
 │   ├── ScenarioPanel.tsx    # Scenario settings, CPHEEO criteria, pattern editor, fire demand
@@ -174,9 +175,10 @@ npx vitest run src/model/   # run model tests only
 2. **CountType.LinkCount = 2, not 1.** NodeCount=0, TankCount=1, LinkCount=2.
 3. **`Pattern 1` in INP [OPTIONS]** — only emit if patterns exist, otherwise EPANET Error 200.
 4. **MapLibre `line-dasharray`** does not support data expressions. Use separate layers (filtered) for solid vs dashed.
-5. **MapLibre symbol layers require `glyphs` in style.** Offline style uses `demotiles.maplibre.org/font/` — needs internet for first load of glyphs.
+5. **MapLibre symbol layers require `glyphs` in style.** Glyphs come from `tiles.openfreemap.org/fonts/`, which serves only Noto Sans fonts. Every network text layer must set `'text-font': [LABEL_FONT]` (`basemap.ts`); the MapLibre default font 404s and the labels silently vanish.
 6. **Pipe `length` vs coordinates** — EPANET uses `length` for head-loss, not coordinate distance. Auto-computed via haversine unless `lengthOverride=true`.
 7. **Zustand temporal (zundo)** — only `model` field is tracked (`partialize`). UI state (tool, selection, results) excluded from undo history.
+8. **Basemap is OpenFreeMap vector tiles, no API key.** `BasemapController` (`basemap.ts`) fetches the style JSON and injects namespaced `basemap-<theme>-*` layers beneath network layers. Never call `map.setStyle()` - it would wipe network sources, layers and icons. CARTO raster tiles now need a key and return a watermark without one.
 
 ## MapLibre layers (source → layer mapping)
 

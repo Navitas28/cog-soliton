@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildNodeFeatures, buildLinkFeatures, buildLabelFeatures, offlineBlankStyle, countPressurePassing, countVelocityPassing } from './mapHelpers';
+import { buildNodeFeatures, buildLinkFeatures, buildLabelFeatures, countPressurePassing, countVelocityPassing, overlayPaintForTheme } from './mapHelpers';
 import { createEmptyNetwork } from '../model/types';
 import { AYODHYA_OUTLINE } from '../data/ayodhyaOutline';
 import type { NodeResult, LinkResult } from '../engine/engine';
@@ -79,15 +79,6 @@ describe('Phase 9 — MapLibre helpers', () => {
     expect(p1.properties.hasResult).toBe(true);
   });
 
-  it('basemap style is valid MapLibre style object with CartoDB tiles', () => {
-    const style = offlineBlankStyle();
-    expect(style.version).toBe(8);
-    expect(style.sources).toBeDefined();
-    expect(style.layers).toHaveLength(1);
-    expect(style.layers[0].type).toBe('raster');
-    expect((style.sources as any)['carto-voyager']).toBeDefined();
-  });
-
   it('ayodhyaOutline GeoJSON is valid FeatureCollection', () => {
     expect(AYODHYA_OUTLINE.type).toBe('FeatureCollection');
     expect(AYODHYA_OUTLINE.features.length).toBeGreaterThan(0);
@@ -152,5 +143,17 @@ describe('Phase 9 — MapLibre helpers', () => {
     const { passing, total } = countVelocityPassing(model, id => results.get(id));
     expect(total).toBe(2);
     expect(passing).toBe(1);
+  });
+});
+
+describe('overlayPaintForTheme', () => {
+  it('uses dark halos in dark theme and white halos in light theme', () => {
+    const light = overlayPaintForTheme('light');
+    const dark = overlayPaintForTheme('dark');
+    for (const id of ['link-labels', 'node-labels', 'pressure-labels', 'flow-arrows']) {
+      expect(light[id]['text-halo-color']).toBe('#ffffff');
+      expect(dark[id]['text-halo-color']).toBe('#1c1f24');
+    }
+    expect(dark['links-casing']['line-color']).toBe('#1c1f24');
   });
 });

@@ -236,29 +236,25 @@ export function countVelocityPassing(
   return { passing, total };
 }
 
-/** CartoDB Voyager basemap — clean street map with labels, free, no API key */
-export function offlineBlankStyle(): maplibregl.StyleSpecification {
+export type MapTheme = 'light' | 'dark';
+
+/**
+ * Theme-dependent paint for network overlay layers. Label halos and pipe casing
+ * must contrast with the basemap underneath, so they flip with the app theme.
+ */
+export function overlayPaintForTheme(theme: MapTheme): Record<string, Record<string, unknown>> {
+  const dark = theme === 'dark';
+  const halo = dark ? '#1c1f24' : '#ffffff';
   return {
-    version: 8 as const,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-    sources: {
-      'carto-voyager': {
-        type: 'raster',
-        tiles: [
-          'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-        ],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: '&copy; <a href="https://carto.com/">CARTO</a>, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      },
+    'links-casing': { 'line-color': halo },
+    'link-labels': { 'text-color': dark ? '#c9ccd6' : '#333333', 'text-halo-color': halo },
+    'node-labels': { 'text-color': dark ? '#e8e9ef' : '#1a1a2e', 'text-halo-color': halo },
+    'pressure-labels': {
+      'text-color': ['case', ['boolean', ['get', 'passesPressure'], false],
+        dark ? '#4ade80' : '#155724',
+        dark ? '#f87171' : '#c0392b'],
+      'text-halo-color': halo,
     },
-    layers: [
-      {
-        id: 'carto-basemap',
-        type: 'raster',
-        source: 'carto-voyager',
-        paint: { 'raster-opacity': 1 },
-      },
-    ],
-  } as any;
+    'flow-arrows': { 'text-color': dark ? 'rgba(232, 233, 239, 0.7)' : 'rgba(26, 26, 46, 0.6)', 'text-halo-color': halo },
+  };
 }

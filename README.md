@@ -152,7 +152,7 @@ The network includes intentionally deficient peripheral zones to demonstrate the
 
 ## Offline Use
 
-Soliton works offline after the first load. The EPANET engine is bundled as WebAssembly in the JavaScript bundle. The Ayodhya basemap uses bundled GeoJSON (no tile server). Font glyphs are fetched once from MapLibre demo servers on first load.
+Soliton works offline after the first load. The EPANET engine is bundled as WebAssembly in the JavaScript bundle. The Ayodhya basemap uses bundled GeoJSON (no tile server). The street basemap and font glyphs come from OpenFreeMap (free, no API key) and need internet; without it the map shows a plain background and the network overlay still renders.
 
 For fully air-gapped deployment, run `npm run build` and serve the `dist/` folder from any static file server.
 
